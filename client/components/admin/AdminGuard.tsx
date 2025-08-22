@@ -11,33 +11,9 @@ interface AdminGuardProps {
 }
 
 export function AdminGuard({ children }: AdminGuardProps) {
-  const [isConnected, setIsConnected] = useState<boolean | null>(null);
-  const [isChecking, setIsChecking] = useState(false);
-  const { isAdminAuthenticated, isLoading, signOut, user, authError } =
-    useSupabaseAdminAuth();
+  const { isAdminAuthenticated, isLoading, authError } = useSupabaseAdminAuth();
 
-  const checkConnection = async () => {
-    setIsChecking(true);
-    try {
-      // Try a simple query to test connection
-      const { error } = await supabase
-        .from("hero_section")
-        .select("id")
-        .limit(1);
-
-      // Even if the table doesn't exist, we consider it "connected" if there's no network error
-      setIsConnected(true);
-    } catch (error) {
-      console.warn("Database connection issue:", error);
-      setIsConnected(false);
-    } finally {
-      setIsChecking(false);
-    }
-  };
-
-  useEffect(() => {
-    checkConnection();
-  }, []);
+  console.log("🛡️ AdminGuard state:", { isLoading, isAdminAuthenticated, authError });
 
   // Show loading screen while checking authentication
   if (isLoading) {
@@ -46,14 +22,14 @@ export function AdminGuard({ children }: AdminGuardProps) {
         <div className="text-center">
           <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
           <p className="text-gray-600">Checking authentication...</p>
+          <p className="text-gray-400 text-sm mt-2">
+            This should complete within 3 seconds...
+          </p>
           {authError && (
-            <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded text-red-700 text-sm">
+            <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded text-red-700 text-sm max-w-md mx-auto">
               {authError}
             </div>
           )}
-          <p className="text-gray-400 text-sm mt-2">
-            If this takes longer than 5 seconds, please refresh the page
-          </p>
         </div>
       </div>
     );
@@ -61,11 +37,7 @@ export function AdminGuard({ children }: AdminGuardProps) {
 
   // Show login screen if not authenticated
   if (!isAdminAuthenticated) {
-    return <AdminLogin />;
-  }
-
-  // If there's an auth error but user is not authenticated, show login with error
-  if (authError && !isAdminAuthenticated) {
+    console.log("🔐 Showing login screen");
     return <AdminLogin />;
   }
 
