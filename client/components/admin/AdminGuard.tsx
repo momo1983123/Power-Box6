@@ -13,7 +13,7 @@ interface AdminGuardProps {
 export function AdminGuard({ children }: AdminGuardProps) {
   const [isConnected, setIsConnected] = useState<boolean | null>(null);
   const [isChecking, setIsChecking] = useState(false);
-  const { isAdminAuthenticated, isLoading, signOut, user } =
+  const { isAdminAuthenticated, isLoading, signOut, user, authError } =
     useSupabaseAdminAuth();
 
   const checkConnection = async () => {
