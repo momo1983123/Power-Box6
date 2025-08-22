@@ -38,37 +38,51 @@ export function SupabaseAdminAuthProvider({
   // Check if user has admin access
   const checkAdminAccess = async (user: User): Promise<boolean> => {
     try {
+      console.log("Checking admin access for user:", user.email);
+
       // Option 1: Check if user has admin role in their metadata
       if (
         user.user_metadata?.role === "admin" ||
         user.app_metadata?.role === "admin"
       ) {
+        console.log("User has admin role in metadata");
         return true;
       }
 
-      // Option 2: Check admin_users table (gracefully handle if it doesn't exist)
+      // Option 2: Check admin_users table
+      console.log("Querying admin_users table for user_id:", user.id);
       const { data, error } = await supabase
         .from("admin_users")
-        .select("id, is_active")
+        .select("id, is_active, email")
         .eq("user_id", user.id)
         .eq("is_active", true)
         .single();
 
       if (error) {
-        // If table doesn't exist or other errors, allow access for now
-        // This ensures authentication doesn't hang on missing tables
+        console.error("Error checking admin_users table:", error);
+
+        // If table doesn't exist, that's a setup issue - don't allow access
         if (error.code === "42P01" || error.code === "PGRST116") {
-          console.log("Admin users table not found - allowing access. Please set up admin table using the setup guide.");
-          return true;
+          console.error("Admin users table not found. Please set up the admin_users table.");
+          return false;
         }
-        console.warn("Error checking admin access (allowing access):", error);
-        return true; // Allow access to prevent authentication hanging
+
+        // If user not found in admin_users table, they're not an admin
+        if (error.code === "PGRST020") {
+          console.log("User not found in admin_users table or not active");
+          return false;
+        }
+
+        // For other errors, deny access to be safe
+        console.error("Database error during admin check:", error);
+        return false;
       }
 
+      console.log("Admin check result:", data);
       return !!data;
     } catch (error) {
-      console.warn("Error in checkAdminAccess (allowing access):", error);
-      return true; // Allow access to prevent authentication hanging
+      console.error("Exception in checkAdminAccess:", error);
+      return false; // Deny access on any exception
     }
   };
 
