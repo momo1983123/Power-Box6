@@ -59,6 +59,11 @@ export function AdminGuard({ children }: AdminGuardProps) {
     return <AdminLogin />;
   }
 
+  // If there's an auth error but user is not authenticated, show login with error
+  if (authError && !isAdminAuthenticated) {
+    return <AdminLogin />;
+  }
+
   // Show admin panel if authenticated
   return (
     <div className="relative">
