@@ -251,6 +251,7 @@ export function SupabaseAdminAuthProvider({
     // Cleanup subscriptions
     return () => {
       mounted = false;
+      clearTimeout(timeoutId);
       subscription.unsubscribe();
     };
   }, []);
