@@ -1,8 +1,4 @@
-import { ReactNode, useEffect, useState } from "react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Database, RefreshCw, CheckCircle, LogOut, User } from "lucide-react";
-import { supabase } from "@/lib/supabaseClient";
+import { ReactNode } from "react";
 import { useSupabaseAdminAuth } from "@/hooks/use-supabase-admin-auth";
 import { AdminLogin } from "./AdminLogin";
 
