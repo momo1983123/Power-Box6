@@ -46,8 +46,13 @@ export function AdminGuard({ children }: AdminGuardProps) {
         <div className="text-center">
           <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
           <p className="text-gray-600">Checking authentication...</p>
+          {authError && (
+            <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded text-red-700 text-sm">
+              {authError}
+            </div>
+          )}
           <p className="text-gray-400 text-sm mt-2">
-            If this takes longer than 10 seconds, please refresh the page
+            If this takes longer than 5 seconds, please refresh the page
           </p>
         </div>
       </div>
