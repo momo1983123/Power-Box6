@@ -104,15 +104,18 @@ export function SupabaseAdminAuthProvider({
       }
 
       if (data.user) {
+        console.log("User signed in successfully:", data.user.email);
         const hasAdminAccess = await checkAdminAccess(data.user);
         if (!hasAdminAccess) {
+          console.log("User does not have admin access, signing out");
           await supabase.auth.signOut();
           return {
             success: false,
-            error: "You do not have admin access to this system.",
+            error: "Access denied. You are not authorized to access the admin panel. Please contact your administrator to request admin access.",
           };
         }
 
+        console.log("Admin access granted");
         setUser(data.user);
         setSession(data.session);
         setIsAdminAuthenticated(true);
