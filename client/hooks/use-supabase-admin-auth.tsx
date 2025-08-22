@@ -149,10 +149,20 @@ export function SupabaseAdminAuthProvider({
   // Initialize auth state
   useEffect(() => {
     let mounted = true;
+    let timeoutId: NodeJS.Timeout;
+
+    // Set a timeout to ensure loading state is cleared
+    timeoutId = setTimeout(() => {
+      if (mounted) {
+        console.log("Auth initialization timeout - clearing loading state");
+        setIsLoading(false);
+      }
+    }, 10000); // 10 second timeout
 
     // Get initial session
     const initializeAuth = async () => {
       try {
+        console.log("Initializing authentication...");
         const {
           data: { session: initialSession },
         } = await supabase.auth.getSession();
@@ -180,9 +190,15 @@ export function SupabaseAdminAuthProvider({
         }
       } catch (error) {
         console.error("Error initializing auth:", error);
+        if (mounted) {
+          setUser(null);
+          setSession(null);
+          setIsAdminAuthenticated(false);
+        }
       } finally {
         // Always set loading to false to prevent infinite loading state
         if (mounted) {
+          clearTimeout(timeoutId);
           setIsLoading(false);
         }
       }
