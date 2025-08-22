@@ -37,63 +37,40 @@ export function SupabaseAdminAuthProvider({
   const [isLoading, setIsLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  // Clear loading state after 5 seconds as a failsafe
-  useEffect(() => {
-    const failsafeTimeout = setTimeout(() => {
-      console.warn("Failsafe: Clearing loading state after 5 seconds");
-      setIsLoading(false);
-    }, 5000);
-
-    return () => clearTimeout(failsafeTimeout);
-  }, []);
-
-  // Check if user has admin access
+  // Simplified admin access check
   const checkAdminAccess = async (user: User): Promise<boolean> => {
     try {
-      console.log("🔍 Checking admin access for user:", user.email);
+      console.log("🔍 Checking admin access for:", user.email);
 
-      // Option 1: Check if user has admin role in their metadata
-      if (
-        user.user_metadata?.role === "admin" ||
-        user.app_metadata?.role === "admin"
-      ) {
-        console.log("✅ User has admin role in metadata");
-        return true;
-      }
-
-      // Option 2: Check admin_users table
-      console.log("🔍 Querying admin_users table for user_id:", user.id);
+      // Check admin_users table
       const { data, error } = await supabase
         .from("admin_users")
-        .select("id, is_active, email")
+        .select("id, is_active")
         .eq("user_id", user.id)
         .eq("is_active", true)
         .single();
 
       if (error) {
-        console.error("❌ Error checking admin_users table:", error);
+        console.log("❌ Admin check error:", error.code, error.message);
         
-        // If user not found in admin_users table, they're not an admin
+        // PGRST116 = no rows returned (user not found or not active)
         if (error.code === "PGRST116") {
-          console.log("❌ User not found in admin_users table or not active");
           return false;
         }
         
-        // If table doesn't exist, that's a setup issue - don't allow access
+        // 42P01 = table doesn't exist
         if (error.code === "42P01") {
-          console.error("❌ Admin users table not found. Please set up the admin_users table.");
+          console.error("❌ admin_users table not found");
           return false;
         }
         
-        // For other errors, deny access to be safe
-        console.error("❌ Database error during admin check:", error);
-        return false;
+        return false; // Any other error = deny access
       }
 
-      console.log("✅ Admin check result:", data);
+      console.log("✅ Admin access verified:", !!data);
       return !!data;
     } catch (error) {
-      console.error("❌ Exception in checkAdminAccess:", error);
+      console.error("❌ Exception in admin check:", error);
       return false;
     }
   };
@@ -104,7 +81,6 @@ export function SupabaseAdminAuthProvider({
     password: string,
   ): Promise<{ success: boolean; error?: string }> => {
     try {
-      console.log("🔐 Signing in user:", email);
       setIsLoading(true);
       setAuthError(null);
 
@@ -114,99 +90,102 @@ export function SupabaseAdminAuthProvider({
       });
 
       if (error) {
-        console.error("❌ Sign in error:", error);
         setIsLoading(false);
         return { success: false, error: error.message };
       }
 
-      if (data.user) {
-        console.log("✅ User signed in successfully:", data.user.email);
-        // Don't check admin access here - let the auth state change handle it
-        return { success: true };
-      }
-
-      setIsLoading(false);
-      return { success: false, error: "Authentication failed" };
+      // Let auth state change handler deal with the rest
+      return { success: true };
     } catch (error) {
-      console.error("❌ Sign in exception:", error);
       setIsLoading(false);
-      return { success: false, error: "An unexpected error occurred" };
+      return { success: false, error: "Sign in failed" };
     }
   };
 
   // Sign out function
   const signOut = async () => {
-    try {
-      setIsLoading(true);
-      await supabase.auth.signOut();
+    setIsLoading(true);
+    await supabase.auth.signOut();
+    // Auth state change will handle clearing states
+  };
+
+  // Handle auth state changes
+  const handleAuthStateChange = async (user: User | null) => {
+    console.log("🔄 Processing auth state for:", user?.email || "no user");
+
+    if (!user) {
+      // No user - clear everything
       setUser(null);
       setSession(null);
       setIsAdminAuthenticated(false);
       setAuthError(null);
+      setIsLoading(false);
+      return;
+    }
+
+    // User exists - check admin access
+    try {
+      const hasAccess = await checkAdminAccess(user);
+      
+      if (hasAccess) {
+        // User has admin access
+        console.log("✅ Granting admin access");
+        setUser(user);
+        setIsAdminAuthenticated(true);
+        setAuthError(null);
+      } else {
+        // User doesn't have admin access
+        console.log("❌ Denying admin access");
+        setAuthError("You do not have admin access to this system.");
+        setUser(null);
+        setIsAdminAuthenticated(false);
+        // Sign them out
+        await supabase.auth.signOut();
+      }
     } catch (error) {
-      console.error("❌ Sign out error:", error);
+      console.error("❌ Error checking admin access:", error);
+      setAuthError("Authentication error occurred");
+      setUser(null);
+      setIsAdminAuthenticated(false);
     } finally {
       setIsLoading(false);
     }
   };
 
-  // Initialize auth state
+  // Initialize auth and set up listeners
   useEffect(() => {
     let mounted = true;
 
-    const initializeAuth = async () => {
+    // Force clear loading after 3 seconds as absolute failsafe
+    const failsafeTimeout = setTimeout(() => {
+      if (mounted) {
+        console.warn("🚨 FAILSAFE: Force clearing loading state");
+        setIsLoading(false);
+      }
+    }, 3000);
+
+    const initAuth = async () => {
       try {
-        console.log("🚀 Initializing authentication...");
+        console.log("🚀 Initializing auth...");
         
-        const {
-          data: { session: initialSession },
-        } = await supabase.auth.getSession();
-
-        if (!mounted) return;
-
-        if (initialSession?.user) {
-          console.log("📋 Found existing session for:", initialSession.user.email);
-          
-          const hasAdminAccess = await checkAdminAccess(initialSession.user);
-          
-          if (hasAdminAccess) {
-            console.log("✅ Existing session has admin access");
-            setUser(initialSession.user);
-            setSession(initialSession);
-            setIsAdminAuthenticated(true);
-            setAuthError(null);
-          } else {
-            console.log("❌ Existing session does not have admin access");
-            setAuthError("You do not have admin access to this system.");
-            await supabase.auth.signOut();
-            setUser(null);
-            setSession(null);
-            setIsAdminAuthenticated(false);
-          }
-        } else {
-          console.log("📋 No existing session found");
-          setUser(null);
-          setSession(null);
-          setIsAdminAuthenticated(false);
-          setAuthError(null);
+        // Get current session
+        const { data: { session } } = await supabase.auth.getSession();
+        
+        if (mounted) {
+          setSession(session);
+          await handleAuthStateChange(session?.user || null);
         }
       } catch (error) {
-        console.error("❌ Error initializing auth:", error);
+        console.error("❌ Init auth error:", error);
         if (mounted) {
-          setUser(null);
-          setSession(null);
-          setIsAdminAuthenticated(false);
-          setAuthError("Authentication initialization failed");
-        }
-      } finally {
-        if (mounted) {
-          console.log("✅ Auth initialization complete - clearing loading state");
           setIsLoading(false);
+          setAuthError("Failed to initialize authentication");
         }
       }
     };
 
-    initializeAuth();
+    // Start initialization
+    initAuth();
 
     // Listen for auth changes
     const {
@@ -214,49 +193,29 @@ export function SupabaseAdminAuthProvider({
     } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (!mounted) return;
 
-      console.log("🔄 Auth state changed:", event, session?.user?.email);
-
-      try {
-        if (event === "SIGNED_IN" && session?.user) {
-          console.log("✅ User signed in:", session.user.email);
-          
-          const hasAdminAccess = await checkAdminAccess(session.user);
-          
-          if (hasAdminAccess) {
-            console.log("✅ User has admin access - granting access");
-            setUser(session.user);
-            setSession(session);
-            setIsAdminAuthenticated(true);
-            setAuthError(null);
-          } else {
-            console.log("❌ User does not have admin access - denying access");
-            setAuthError("Access denied. You are not authorized to access the admin panel.");
-            await supabase.auth.signOut();
-            setUser(null);
-            setSession(null);
-            setIsAdminAuthenticated(false);
-          }
-        } else if (event === "SIGNED_OUT") {
-          console.log("🚪 User signed out");
-          setUser(null);
-          setSession(null);
-          setIsAdminAuthenticated(false);
-          setAuthError(null);
-        }
-      } catch (error) {
-        console.error("❌ Error in auth state change:", error);
+      console.log("🔄 Auth event:", event);
+      
+      // Clear failsafe since we got an auth event
+      clearTimeout(failsafeTimeout);
+      
+      setSession(session);
+      
+      if (event === "SIGNED_OUT") {
         setUser(null);
-        setSession(null);
         setIsAdminAuthenticated(false);
-        setAuthError("Authentication error occurred");
-      } finally {
-        console.log("✅ Auth state change complete - clearing loading state");
+        setAuthError(null);
+        setIsLoading(false);
+      } else if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
+        await handleAuthStateChange(session?.user || null);
+      } else {
+        // For other events, ensure loading is cleared
         setIsLoading(false);
       }
     });
 
     return () => {
       mounted = false;
+      clearTimeout(failsafeTimeout);
       subscription.unsubscribe();
     };
   }, []);
