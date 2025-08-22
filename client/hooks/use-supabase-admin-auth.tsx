@@ -200,24 +200,32 @@ export function SupabaseAdminAuthProvider({
 
       try {
         if (event === "SIGNED_IN" && session?.user) {
+          console.log("Auth state change - user signed in:", session.user.email);
           const hasAdminAccess = await checkAdminAccess(session.user);
           if (hasAdminAccess) {
+            console.log("User has admin access");
             setUser(session.user);
             setSession(session);
             setIsAdminAuthenticated(true);
           } else {
+            console.log("User does not have admin access, signing out");
             await supabase.auth.signOut();
             setUser(null);
             setSession(null);
             setIsAdminAuthenticated(false);
           }
         } else if (event === "SIGNED_OUT") {
+          console.log("Auth state change - user signed out");
           setUser(null);
           setSession(null);
           setIsAdminAuthenticated(false);
         }
       } catch (error) {
         console.error("Error in auth state change:", error);
+        // On error, clear auth state
+        setUser(null);
+        setSession(null);
+        setIsAdminAuthenticated(false);
       } finally {
         // Always ensure loading state is updated
         setIsLoading(false);
