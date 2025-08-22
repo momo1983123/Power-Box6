@@ -12,7 +12,7 @@ export function AdminLogin() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
-  const { signIn } = useSupabaseAdminAuth();
+  const { signIn, authError } = useSupabaseAdminAuth();
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -115,9 +115,9 @@ export function AdminLogin() {
                 </div>
               </div>
 
-              {error && (
+              {(error || authError) && (
                 <Alert variant="destructive">
-                  <AlertDescription>{error}</AlertDescription>
+                  <AlertDescription>{error || authError}</AlertDescription>
                 </Alert>
               )}
 

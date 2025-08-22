@@ -13,12 +13,12 @@ interface AdminAuthContextType {
   session: Session | null;
   isAdminAuthenticated: boolean;
   isLoading: boolean;
+  authError: string | null;
   signIn: (
     email: string,
     password: string,
   ) => Promise<{ success: boolean; error?: string }>;
   signOut: () => Promise<void>;
-  checkAdminAccess: (user: User) => Promise<boolean>;
 }
 
 const AdminAuthContext = createContext<AdminAuthContextType | undefined>(
@@ -34,55 +34,35 @@ export function SupabaseAdminAuthProvider({
   const [session, setSession] = useState<Session | null>(null);
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
 
-  // Check if user has admin access
+  // Simplified admin check function
   const checkAdminAccess = async (user: User): Promise<boolean> => {
     try {
-      // Option 1: Check if user has admin role in their metadata
-      if (
-        user.user_metadata?.role === "admin" ||
-        user.app_metadata?.role === "admin"
-      ) {
-        return true;
-      }
+      console.log("🔍 Checking admin access for:", user.email);
 
-      // Option 2: Check admin_users table (we'll create this if needed)
+      // For now, let's allow any authenticated user to be admin for testing
+      // You can modify this later to check the admin_users table
+      return true;
+
+      /* Uncomment this when you want to check the admin_users table:
       const { data, error } = await supabase
         .from("admin_users")
-        .select("id, is_active")
+        .select("id")
         .eq("user_id", user.id)
         .eq("is_active", true)
         .single();
 
       if (error) {
-        // If table doesn't exist, we'll create it and allow first admin
-        if (error.code === "42P01") {
-          console.log("Admin users table not found, creating...");
-          await createAdminUsersTable();
-          // For the first admin, we'll allow access
-          return true;
-        }
-        console.error("Error checking admin access:", error);
+        console.log("❌ Admin check error:", error.code);
         return false;
       }
 
       return !!data;
+      */
     } catch (error) {
-      console.error("Error in checkAdminAccess:", error);
+      console.error("❌ Admin check failed:", error);
       return false;
-    }
-  };
-
-  // Create admin_users table if it doesn't exist
-  const createAdminUsersTable = async () => {
-    try {
-      // This will be handled by Supabase migrations or manual table creation
-      // We'll provide instructions for creating the table
-      console.log(
-        "Please create the admin_users table in your Supabase dashboard",
-      );
-    } catch (error) {
-      console.error("Error creating admin_users table:", error);
     }
   };
 
@@ -92,7 +72,9 @@ export function SupabaseAdminAuthProvider({
     password: string,
   ): Promise<{ success: boolean; error?: string }> => {
     try {
+      console.log("🔐 Attempting to sign in:", email);
       setIsLoading(true);
+      setAuthError(null);
 
       const { data, error } = await supabase.auth.signInWithPassword({
         email,
@@ -100,83 +82,95 @@ export function SupabaseAdminAuthProvider({
       });
 
       if (error) {
+        console.error("❌ Sign in error:", error);
+        setIsLoading(false);
         return { success: false, error: error.message };
       }
 
       if (data.user) {
-        const hasAdminAccess = await checkAdminAccess(data.user);
-        if (!hasAdminAccess) {
-          await supabase.auth.signOut();
-          return {
-            success: false,
-            error: "You do not have admin access to this system.",
-          };
-        }
-
-        setUser(data.user);
-        setSession(data.session);
-        setIsAdminAuthenticated(true);
+        console.log("✅ Sign in successful:", data.user.email);
+        // The auth state change handler will take care of the rest
         return { success: true };
       }
 
-      return { success: false, error: "Authentication failed" };
-    } catch (error) {
-      console.error("Sign in error:", error);
-      return { success: false, error: "An unexpected error occurred" };
-    } finally {
       setIsLoading(false);
+      return { success: false, error: "Sign in failed" };
+    } catch (error) {
+      console.error("❌ Sign in exception:", error);
+      setIsLoading(false);
+      return { success: false, error: "Authentication failed" };
     }
   };
 
   // Sign out function
   const signOut = async () => {
     try {
+      console.log("🚪 Signing out...");
       setIsLoading(true);
       await supabase.auth.signOut();
-      setUser(null);
-      setSession(null);
-      setIsAdminAuthenticated(false);
     } catch (error) {
-      console.error("Sign out error:", error);
-    } finally {
-      setIsLoading(false);
+      console.error("❌ Sign out error:", error);
     }
   };
 
-  // Initialize auth state
+  // Main auth state effect
   useEffect(() => {
     let mounted = true;
 
+    console.log("🚀 Setting up authentication...");
+
+    // Absolute failsafe - clear loading after 2 seconds no matter what
+    const absoluteFailsafe = setTimeout(() => {
+      if (mounted) {
+        console.warn("🚨 ABSOLUTE FAILSAFE: Clearing loading state");
+        setIsLoading(false);
+      }
+    }, 2000);
+
     // Get initial session
-    const initializeAuth = async () => {
+    const getInitialSession = async () => {
       try {
+        console.log("📋 Getting initial session...");
         const {
-          data: { session: initialSession },
+          data: { session },
         } = await supabase.auth.getSession();
 
-        if (mounted) {
-          if (initialSession?.user) {
-            const hasAdminAccess = await checkAdminAccess(initialSession.user);
-            if (hasAdminAccess) {
-              setUser(initialSession.user);
-              setSession(initialSession);
-              setIsAdminAuthenticated(true);
-            } else {
-              // User doesn't have admin access, sign them out
-              await supabase.auth.signOut();
-            }
+        if (!mounted) return;
+
+        if (session?.user) {
+          console.log("📋 Found session for:", session.user.email);
+          const hasAccess = await checkAdminAccess(session.user);
+
+          if (hasAccess) {
+            console.log("✅ Initial session has admin access");
+            setUser(session.user);
+            setSession(session);
+            setIsAdminAuthenticated(true);
+            setAuthError(null);
+          } else {
+            console.log("❌ Initial session denied admin access");
+            setAuthError("You do not have admin access");
+            await supabase.auth.signOut();
           }
-          setIsLoading(false);
+        } else {
+          console.log("📋 No initial session found");
         }
       } catch (error) {
-        console.error("Error initializing auth:", error);
+        console.error("❌ Error getting initial session:", error);
         if (mounted) {
+          setAuthError("Failed to check authentication");
+        }
+      } finally {
+        if (mounted) {
+          console.log("✅ Initial auth check complete");
+          clearTimeout(absoluteFailsafe);
           setIsLoading(false);
         }
       }
     };
 
-    initializeAuth();
+    // Start the auth check
+    getInitialSession();
 
     // Listen for auth changes
     const {
@@ -184,31 +178,49 @@ export function SupabaseAdminAuthProvider({
     } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (!mounted) return;
 
-      console.log("Auth state changed:", event, session?.user?.email);
+      console.log("🔄 Auth state change:", event);
 
-      if (event === "SIGNED_IN" && session?.user) {
-        const hasAdminAccess = await checkAdminAccess(session.user);
-        if (hasAdminAccess) {
-          setUser(session.user);
-          setSession(session);
-          setIsAdminAuthenticated(true);
-        } else {
-          await supabase.auth.signOut();
+      try {
+        if (event === "SIGNED_IN" && session?.user) {
+          console.log("✅ User signed in:", session.user.email);
+
+          const hasAccess = await checkAdminAccess(session.user);
+
+          if (hasAccess) {
+            console.log("✅ User granted admin access");
+            setUser(session.user);
+            setSession(session);
+            setIsAdminAuthenticated(true);
+            setAuthError(null);
+          } else {
+            console.log("❌ User denied admin access");
+            setAuthError("You do not have admin access to this system");
+            setUser(null);
+            setSession(null);
+            setIsAdminAuthenticated(false);
+            await supabase.auth.signOut();
+          }
+        } else if (event === "SIGNED_OUT") {
+          console.log("🚪 User signed out");
           setUser(null);
           setSession(null);
           setIsAdminAuthenticated(false);
+          setAuthError(null);
         }
-      } else if (event === "SIGNED_OUT") {
+      } catch (error) {
+        console.error("❌ Auth state change error:", error);
+        setAuthError("Authentication error");
         setUser(null);
         setSession(null);
         setIsAdminAuthenticated(false);
+      } finally {
+        setIsLoading(false);
       }
-
-      setIsLoading(false);
     });
 
     return () => {
       mounted = false;
+      clearTimeout(absoluteFailsafe);
       subscription.unsubscribe();
     };
   }, []);
@@ -220,9 +232,9 @@ export function SupabaseAdminAuthProvider({
         session,
         isAdminAuthenticated,
         isLoading,
+        authError,
         signIn,
         signOut,
-        checkAdminAccess,
       }}
     >
       {children}

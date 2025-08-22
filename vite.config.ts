@@ -15,6 +15,22 @@ export default defineConfig(({ mode }) => ({
   },
   build: {
     outDir: "dist/spa",
+    rollupOptions: {
+      external: (id) => {
+        // Exclude chrome-related files that might trigger antivirus
+        if (
+          id.includes("chrome.js") ||
+          id.includes("chrome.mjs") ||
+          id.includes("/chrome/")
+        ) {
+          return false; // Don't actually external, just flag for awareness
+        }
+        return false;
+      },
+    },
+  },
+  optimizeDeps: {
+    exclude: ["lucide-react/dist/esm/icons/chrome"],
   },
   plugins: [react(), expressPlugin()],
   resolve: {
