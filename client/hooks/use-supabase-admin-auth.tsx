@@ -159,15 +159,23 @@ export function SupabaseAdminAuthProvider({
 
         if (mounted) {
           if (initialSession?.user) {
+            console.log("Found existing session for:", initialSession.user.email);
             const hasAdminAccess = await checkAdminAccess(initialSession.user);
             if (hasAdminAccess) {
+              console.log("Existing session has admin access");
               setUser(initialSession.user);
               setSession(initialSession);
               setIsAdminAuthenticated(true);
             } else {
+              console.log("Existing session does not have admin access, signing out");
               // User doesn't have admin access, sign them out
               await supabase.auth.signOut();
+              setUser(null);
+              setSession(null);
+              setIsAdminAuthenticated(false);
             }
+          } else {
+            console.log("No existing session found");
           }
         }
       } catch (error) {
