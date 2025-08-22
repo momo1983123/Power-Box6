@@ -131,14 +131,16 @@ export function SupabaseAdminAuthProvider({
     const getInitialSession = async () => {
       try {
         console.log("📋 Getting initial session...");
-        const { data: { session } } = await supabase.auth.getSession();
-        
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+
         if (!mounted) return;
 
         if (session?.user) {
           console.log("📋 Found session for:", session.user.email);
           const hasAccess = await checkAdminAccess(session.user);
-          
+
           if (hasAccess) {
             console.log("✅ Initial session has admin access");
             setUser(session.user);
@@ -181,9 +183,9 @@ export function SupabaseAdminAuthProvider({
       try {
         if (event === "SIGNED_IN" && session?.user) {
           console.log("✅ User signed in:", session.user.email);
-          
+
           const hasAccess = await checkAdminAccess(session.user);
-          
+
           if (hasAccess) {
             console.log("✅ User granted admin access");
             setUser(session.user);

@@ -9,7 +9,11 @@ interface AdminGuardProps {
 export function AdminGuard({ children }: AdminGuardProps) {
   const { isAdminAuthenticated, isLoading, authError } = useSupabaseAdminAuth();
 
-  console.log("🛡️ AdminGuard state:", { isLoading, isAdminAuthenticated, authError });
+  console.log("🛡️ AdminGuard state:", {
+    isLoading,
+    isAdminAuthenticated,
+    authError,
+  });
 
   // Show loading screen while checking authentication
   if (isLoading) {

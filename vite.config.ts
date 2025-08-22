@@ -18,7 +18,11 @@ export default defineConfig(({ mode }) => ({
     rollupOptions: {
       external: (id) => {
         // Exclude chrome-related files that might trigger antivirus
-        if (id.includes("chrome.js") || id.includes("chrome.mjs") || id.includes("/chrome/")) {
+        if (
+          id.includes("chrome.js") ||
+          id.includes("chrome.mjs") ||
+          id.includes("/chrome/")
+        ) {
           return false; // Don't actually external, just flag for awareness
         }
         return false;
